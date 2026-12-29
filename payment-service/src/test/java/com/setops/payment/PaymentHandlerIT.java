@@ -11,7 +11,6 @@ import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -29,39 +28,37 @@ class PaymentHandlerIT {
     @Autowired
     OutboxRelay relay;
     @Autowired
-    JdbcClient jdbc;
+    PaymentRepository payments;
+    @Autowired
+    PaymentOutboxRepository outbox;
     @MockitoBean
     KafkaTemplate<String, String> kafka;
 
     @BeforeEach
     void clean() {
-        jdbc.sql("delete from payment.outbox").update();
-        jdbc.sql("delete from payment.payments").update();
+        outbox.deleteAllInBatch();
+        payments.deleteAllInBatch();
     }
 
     @AfterEach
     void cleanAfterTest() {
-        jdbc.sql("delete from payment.outbox").update();
-        jdbc.sql("delete from payment.payments").update();
-    }
-
-    private long count(String sql) {
-        return jdbc.sql(sql).query(Long.class).single();
+        outbox.deleteAllInBatch();
+        payments.deleteAllInBatch();
     }
 
     @Test
     void t09_sameEventTwiceGivesOneRow() {
         handler.handle(EVENT);
         handler.handle(EVENT);
-        assertEquals(1, count("select count(*) from payment.payments"));
-        assertEquals(1, count("select count(*) from payment.outbox"));
+        assertEquals(1, payments.count());
+        assertEquals(1, outbox.count());
     }
 
     @Test
     void t10_outboxFailureRollsBackPayment() {
-        jdbc.sql("insert into payment.outbox(event_id, payload) values ('PAY-IT1', 'x')").update();
+        outbox.insertNew("PAY-IT1", "x");
         assertThrows(RuntimeException.class, () -> handler.handle(EVENT));
-        assertEquals(0, count("select count(*) from payment.payments"));
+        assertEquals(0, payments.count());
     }
 
     @Test
@@ -71,8 +68,8 @@ class PaymentHandlerIT {
                 .thenReturn(CompletableFuture.failedFuture(new RuntimeException("down")))
                 .thenReturn(CompletableFuture.completedFuture(null));
         relay.publishPending();
-        assertEquals(1, count("select count(*) from payment.outbox where sent_at is null"));
+        assertEquals(1, outbox.countBySentAtIsNull());
         relay.publishPending();
-        assertEquals(0, count("select count(*) from payment.outbox where sent_at is null"));
+        assertEquals(0, outbox.countBySentAtIsNull());
     }
 }

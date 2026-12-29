@@ -13,5 +13,9 @@ spring:
     url: jdbc:postgresql://localhost:5432/setops
     username: ${DB_USER:setops}
     password: ${DB_PASSWORD:setopspwd}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
   flyway:
     schemas: payment

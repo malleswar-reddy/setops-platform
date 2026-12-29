@@ -3,7 +3,6 @@ package com.setops.payment;
 import com.setops.common.OutboxRelay;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.util.backoff.FixedBackOff;
@@ -11,8 +10,8 @@ import org.springframework.util.backoff.FixedBackOff;
 @Configuration
 class PaymentConfig {
     @Bean
-    OutboxRelay outboxRelay(JdbcClient jdbc, KafkaTemplate<String, String> kafka) {
-        return new OutboxRelay(jdbc, kafka, "payment");
+    OutboxRelay outboxRelay(PaymentOutboxStore outboxStore, KafkaTemplate<String, String> kafka) {
+        return new OutboxRelay(outboxStore, kafka);
     }
 
     /**

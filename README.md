@@ -112,10 +112,10 @@ Verified on this workspace with Java 21:
 
 - `mvn clean test` — passed: 1 ingestion unit test and 7 Kafka topology tests.
 - `mvn clean verify` — passed: all modules plus 3 payment-service integration tests, using the existing `setops` database.
-- `bash scripts/e2e-test.sh` — passed: all health checks, initial sample processing, and replay/idempotency checks.
+- `bash scripts/e2e-test.sh` — passed against the rebuilt JPA Docker stack: all five health checks, initial sample processing, three DLQ records, and replay/idempotency checks.
 - `docker compose config -q` — passed.
 
-The build specification asks for JPA and Testcontainers. The current implementation instead uses Spring JDBC, and the payment integration test uses the configured PostgreSQL database with Kafka mocked. Integration coverage currently focuses on payment-service; the end-to-end script covers the full event flow.
+The persistence services use Spring Data JPA with Hibernate schema validation; Flyway remains the schema authority. The build specification also asks for Testcontainers, but the payment integration test uses the configured PostgreSQL database with Kafka mocked. Integration coverage currently focuses on payment-service; the end-to-end script covers the full event flow.
 
 ## Troubleshooting
 
