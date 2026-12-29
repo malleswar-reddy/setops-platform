@@ -1,0 +1,17 @@
+server.port: 8082
+spring:
+  application.name: payment-service
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      acks: all
+    consumer:
+      group-id: payment-service
+      auto-offset-reset: earliest
+      isolation-level: read_committed
+  datasource:
+    url: jdbc:postgresql://localhost:5432/setops
+    username: ${DB_USER:setops}
+    password: ${DB_PASSWORD:setopspwd}
+  flyway:
+    schemas: payment

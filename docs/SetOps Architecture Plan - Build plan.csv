@@ -1,0 +1,6 @@
+﻿Step,Task,Status
+1,"Docker Compose locally: Kafka, database, one Spring Boot service",Not started
+2,Kafka Streams flow with a dead-letter topic,Not started
+3,"Outbox, Case Service and notifications",Not started
+4,LocalStack for S3 and Lambda testing,Not started
+5,"MSK, ECS/EKS and CI/CD",Not started

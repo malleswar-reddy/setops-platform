@@ -1,253 +1,130 @@
-<div id="top"></div>
-<!--
-*** Thanks for checking out the Best-README-Template. If you have a suggestion
-*** that would make this better, please fork the repo and create a pull request
-*** or simply open an issue with the tag "enhancement".
-*** Don't forget to give the project a star!
-*** Thanks again! Now go create something AMAZING! :D
--->
+# SetOps Platform
 
+SetOps is a Java 21, Spring Boot, Kafka Streams and PostgreSQL sample platform for accepting and routing payment transaction events. Its detailed requirements and acceptance cases are in [`docs/COPILOT_PROMPT.md`](docs/COPILOT_PROMPT.md).
 
+## Architecture
 
-<!-- PROJECT SHIELDS -->
-<!--
-*** I'm using markdown "reference style" links for readability.
-*** Reference links are enclosed in brackets [ ] instead of parentheses ( ).
-*** See the bottom of this document for the declaration of the reference variables
-*** for contributors-url, forks-url, etc. This is an optional, concise syntax you may use.
-*** https://www.markdownguide.org/basic-syntax/#reference-style-links
--->
-[![Contributors][contributors-shield]][contributors-url]
-[![Forks][forks-shield]][forks-url]
-[![Stargazers][stars-shield]][stars-url]
-[![Issues][issues-shield]][issues-url]
-[![MIT License][license-shield]][license-url]
-[![LinkedIn][linkedin-shield]][linkedin-url]
+```mermaid
+flowchart LR
+    Client -->|POST /api/ingest| Ingest[Ingestion service :8081]
+    Ingest -->|valid tok_ records| Raw[(payments.raw)]
+    Raw --> Streams[Kafka Streams :8085]
+    Streams -->|valid and matched| Processed[(payments.processed)]
+    Streams -->|amount mismatch| Exception[(payments.exception)]
+    Streams -->|invalid / malformed| DLQ[(payments.dlq)]
+    Processed --> Payment[Payment service :8082]
+    Exception --> Case[Case service :8083]
+    Payment -->|business row + outbox in one transaction| DB[(PostgreSQL database: setops)]
+    Case -->|case row + outbox in one transaction| DB
+    Payment -->|scheduled outbox relay| Events[(notification.events)]
+    Case -->|scheduled outbox relay| Events
+    Events --> Notification[Notification service :8084]
+    Notification -->|unique event_id| DB
+```
 
+### Modules and endpoints
 
+| Module | Port | Purpose |
+|---|---:|---|
+| `common` | — | Shared transaction/event records, topic names, JSON mapping and outbox relay |
+| `ingestion-service` | 8081 | `POST /api/ingest`; accepts a JSON array and publishes valid records |
+| `stream-processor` | 8085 | Kafka Streams deduplication, validation and routing |
+| `payment-service` | 8082 | Consumes processed payments; `GET /api/payments` |
+| `case-service` | 8083 | Consumes amount mismatches; `GET /api/cases` |
+| `notification-service` | 8084 | Consumes outbox events; `GET /api/notifications` |
 
-<!-- PROJECT LOGO -->
-<br />
-<div align="center">
-  <a href="https://github.com/othneildrew/Best-README-Template">
-    <img src="images/logo.png" alt="Logo" width="80" height="80">
-  </a>
+All services expose `/actuator/health` for health checks. Kafka topics are `payments.raw`, `payments.processed`, `payments.exception`, `payments.dlq` and `notification.events`.
 
-  <h3 align="center">Best-README-Template</h3>
+### Processing behavior
 
-  <p align="center">
-    An awesome README template to jumpstart your projects!
-    <br />
-    <a href="https://github.com/othneildrew/Best-README-Template"><strong>Explore the docs »</strong></a>
-    <br />
-    <br />
-    <a href="https://github.com/othneildrew/Best-README-Template">View Demo</a>
-    ·
-    <a href="https://github.com/othneildrew/Best-README-Template/issues">Report Bug</a>
-    ·
-    <a href="https://github.com/othneildrew/Best-README-Template/issues">Request Feature</a>
-  </p>
-</div>
+- Ingestion accepts records only when `cardToken` begins with `tok_`. Rejected token values must not be logged or published. The example data uses fake tokens.
+- The stream processor drops repeated `transactionId` values using a state store with 24-hour retention.
+- Records with non-positive amounts, unknown platforms, unsupported currencies or malformed JSON go to `payments.dlq` with a reason (`INVALID_AMOUNT`, `UNKNOWN_PLATFORM`, `INVALID_CURRENCY`, or `BAD_JSON`).
+- Valid records with different `amount` and `settledAmount` go to `payments.exception` as `AMOUNT_MISMATCH`; other valid records go to `payments.processed`.
+- Payment and case services commit the business row and outbox row together. The scheduled relay retries pending events until Kafka acknowledges them. Notifications are idempotent by `event_id`.
+- Monetary values use `BigDecimal`; Kafka Streams is configured for `exactly_once_v2`.
 
+## Run locally with the existing PostgreSQL database
 
+The current Compose file starts Kafka and the five application containers. PostgreSQL is external to Compose: containers connect to the host's PostgreSQL at `host.docker.internal:5432`, database `setops`. This avoids starting another database on the host's occupied port 5432.
 
-<!-- TABLE OF CONTENTS -->
-<details>
-  <summary>Table of Contents</summary>
-  <ol>
-    <li>
-      <a href="#about-the-project">About The Project</a>
-      <ul>
-        <li><a href="#built-with">Built With</a></li>
-      </ul>
-    </li>
-    <li>
-      <a href="#getting-started">Getting Started</a>
-      <ul>
-        <li><a href="#prerequisites">Prerequisites</a></li>
-        <li><a href="#installation">Installation</a></li>
-      </ul>
-    </li>
-    <li><a href="#usage">Usage</a></li>
-    <li><a href="#roadmap">Roadmap</a></li>
-    <li><a href="#contributing">Contributing</a></li>
-    <li><a href="#license">License</a></li>
-    <li><a href="#contact">Contact</a></li>
-    <li><a href="#acknowledgments">Acknowledgments</a></li>
-  </ol>
-</details>
+Prerequisites: JDK 21, Maven, Docker Desktop, and the existing PostgreSQL server reachable on port 5432. The database role must be able to create the service schemas/tables for Flyway migrations. On macOS, `host.docker.internal` resolves to the Docker host.
 
+1. Copy `.env.example` to `.env` and set `DB_USER` and `DB_PASSWORD` to the credentials for the existing `setops` database. Keep `.env` local; never commit it.
+2. Validate and start the stack:
 
-
-<!-- ABOUT THE PROJECT -->
-## About The Project
-
-[![Product Name Screen Shot][product-screenshot]](https://example.com)
-
-There are many great README templates available on GitHub; however, I didn't find one that really suited my needs so I created this enhanced one. I want to create a README template so amazing that it'll be the last one you ever need -- I think this is it.
-
-Here's why:
-* Your time should be focused on creating something amazing. A project that solves a problem and helps others
-* You shouldn't be doing the same tasks over and over like creating a README from scratch
-* You should implement DRY principles to the rest of your life :smile:
-
-Of course, no one template will serve all projects since your needs may be different. So I'll be adding more in the near future. You may also suggest changes by forking this repo and creating a pull request or opening an issue. Thanks to all the people have contributed to expanding this template!
-
-Use the `BLANK_README.md` to get started.
-
-<p align="right">(<a href="#top">back to top</a>)</p>
-
-
-
-### Built With
-
-This section should list any major frameworks/libraries used to bootstrap your project. Leave any add-ons/plugins for the acknowledgements section. Here are a few examples.
-
-* [Next.js](https://nextjs.org/)
-* [React.js](https://reactjs.org/)
-* [Vue.js](https://vuejs.org/)
-* [Angular](https://angular.io/)
-* [Svelte](https://svelte.dev/)
-* [Laravel](https://laravel.com)
-* [Bootstrap](https://getbootstrap.com)
-* [JQuery](https://jquery.com)
-
-<p align="right">(<a href="#top">back to top</a>)</p>
-
-
-
-<!-- GETTING STARTED -->
-## Getting Started
-
-This is an example of how you may give instructions on setting up your project locally.
-To get a local copy up and running follow these simple example steps.
-
-### Prerequisites
-
-This is an example of how to list things you need to use the software and how to install them.
-* npm
-  ```sh
-  npm install npm@latest -g
-  ```
-
-### Installation
-
-_Below is an example of how you can instruct your audience on installing and setting up your app. This template doesn't rely on any external dependencies or services._
-
-1. Get a free API Key at [https://example.com](https://example.com)
-2. Clone the repo
    ```sh
-   git clone https://github.com/your_username_/Project-Name.git
+   docker compose config -q
+   docker compose up -d --build
+   docker compose ps -a
    ```
-3. Install NPM packages
+
+   Wait for Kafka to be healthy, `kafka-init` to exit with code 0, and all five services to be running. Flyway creates the service schemas and tables on startup.
+
+3. Run the unit, topology and integration tests. Maven does not automatically read `.env`, so export its values in the current shell first. Point the integration test at the existing `setops` database:
+
    ```sh
-   npm install
+   set -a
+   . ./.env
+   set +a
+   IT_DB_URL=jdbc:postgresql://localhost:5432/setops mvn clean verify
    ```
-4. Enter your API in `config.js`
-   ```js
-   const API_KEY = 'ENTER YOUR API';
+
+   The integration test cleans its own payment rows after each test. It mocks Kafka for the outbox scenarios; it does not use Testcontainers.
+
+4. Run the end-to-end acceptance script against clean sample-data tables and the running stack:
+
+   ```sh
+   bash scripts/e2e-test.sh
    ```
 
-<p align="right">(<a href="#top">back to top</a>)</p>
+   The script waits for health endpoints and polls the resulting counts. It posts the sample file twice and checks idempotency. Do not run it against tables containing unrelated application data: its expected counts are exact. `docker compose down` stops the app and Kafka containers without deleting the PostgreSQL database; avoid `docker compose down -v` unless you intentionally want to delete Compose volumes.
 
+## Try the API
 
+Submit the supplied fake-token sample data:
 
-<!-- USAGE EXAMPLES -->
-## Usage
+```sh
+curl -s -X POST http://localhost:8081/api/ingest \
+  -H 'Content-Type: application/json' \
+  --data-binary @sample-data/transactions.json
+```
 
-Use this space to show useful examples of how a project can be used. Additional screenshots, code examples and demos work well in this space. You may also link to more resources.
+Expected ingestion response:
 
-_For more examples, please refer to the [Documentation](https://example.com)_
+```json
+{"accepted":7,"rejected":1}
+```
 
-<p align="right">(<a href="#top">back to top</a>)</p>
+The seven accepted records include a duplicate transaction; the stream processor deduplicates it. After processing, inspect the service APIs:
 
+```sh
+curl -s http://localhost:8082/api/payments
+curl -s http://localhost:8083/api/cases
+curl -s http://localhost:8084/api/notifications
+```
 
+For a clean run of the supplied sample, expected counts are two payments, one mismatch case, three dead-letter records and three notifications. Reposting the sample must not increase those counts.
 
-<!-- ROADMAP -->
-## Roadmap
+## Build and test results
 
-- [x] Add Changelog
-- [x] Add back to top links
-- [ ] Add Additional Templates w/ Examples
-- [ ] Add "components" document to easily copy & paste sections of the readme
-- [ ] Multi-language Support
-    - [ ] Chinese
-    - [ ] Spanish
+Verified on this workspace with Java 21:
 
-See the [open issues](https://github.com/othneildrew/Best-README-Template/issues) for a full list of proposed features (and known issues).
+- `mvn clean test` — passed: 1 ingestion unit test and 7 Kafka topology tests.
+- `mvn clean verify` — passed: all modules plus 3 payment-service integration tests, using the existing `setops` database.
+- `bash scripts/e2e-test.sh` — passed: all health checks, initial sample processing, and replay/idempotency checks.
+- `docker compose config -q` — passed.
 
-<p align="right">(<a href="#top">back to top</a>)</p>
+The build specification asks for JPA and Testcontainers. The current implementation instead uses Spring JDBC, and the payment integration test uses the configured PostgreSQL database with Kafka mocked. Integration coverage currently focuses on payment-service; the end-to-end script covers the full event flow.
 
+## Troubleshooting
 
+- Check service state: `docker compose ps -a`.
+- Inspect recent logs: `docker compose logs --tail=100 <service>`. Never share logs containing secrets or payment data.
+- If a service cannot reach PostgreSQL, confirm the host server is listening on port 5432, that the supplied credentials work for database `setops`, and that the user can create schemas.
+- If a service cannot reach Kafka, confirm `kafka` is healthy and `kafka-init` completed successfully. Containers use `kafka:19092`; host tools use `localhost:9092`.
+- Ports 9092 and 8081–8085 must be available. The PostgreSQL server is expected to already own host port 5432.
 
-<!-- CONTRIBUTING -->
-## Contributing
+## Scope
 
-Contributions are what make the open source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
-
-If you have a suggestion that would make this better, please fork the repo and create a pull request. You can also simply open an issue with the tag "enhancement".
-Don't forget to give the project a star! Thanks again!
-
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-<p align="right">(<a href="#top">back to top</a>)</p>
-
-
-
-<!-- LICENSE -->
-## License
-
-Distributed under the MIT License. See `LICENSE.txt` for more information.
-
-<p align="right">(<a href="#top">back to top</a>)</p>
-
-
-
-<!-- CONTACT -->
-## Contact
-
-Your Name - [@your_twitter](https://twitter.com/your_username) - email@example.com
-
-Project Link: [https://github.com/your_username/repo_name](https://github.com/your_username/repo_name)
-
-<p align="right">(<a href="#top">back to top</a>)</p>
-
-
-
-<!-- ACKNOWLEDGMENTS -->
-## Acknowledgments
-
-Use this space to list resources you find helpful and would like to give credit to. I've included a few of my favorites to kick things off!
-
-* [Choose an Open Source License](https://choosealicense.com)
-* [GitHub Emoji Cheat Sheet](https://www.webpagefx.com/tools/emoji-cheat-sheet)
-* [Malven's Flexbox Cheatsheet](https://flexbox.malven.co/)
-* [Malven's Grid Cheatsheet](https://grid.malven.co/)
-* [Img Shields](https://shields.io)
-* [GitHub Pages](https://pages.github.com)
-* [Font Awesome](https://fontawesome.com)
-* [React Icons](https://react-icons.github.io/react-icons/search)
-
-<p align="right">(<a href="#top">back to top</a>)</p>
-
-
-
-<!-- MARKDOWN LINKS & IMAGES -->
-<!-- https://www.markdownguide.org/basic-syntax/#reference-style-links -->
-[contributors-shield]: https://img.shields.io/github/contributors/othneildrew/Best-README-Template.svg?style=for-the-badge
-[contributors-url]: https://github.com/othneildrew/Best-README-Template/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/othneildrew/Best-README-Template.svg?style=for-the-badge
-[forks-url]: https://github.com/othneildrew/Best-README-Template/network/members
-[stars-shield]: https://img.shields.io/github/stars/othneildrew/Best-README-Template.svg?style=for-the-badge
-[stars-url]: https://github.com/othneildrew/Best-README-Template/stargazers
-[issues-shield]: https://img.shields.io/github/issues/othneildrew/Best-README-Template.svg?style=for-the-badge
-[issues-url]: https://github.com/othneildrew/Best-README-Template/issues
-[license-shield]: https://img.shields.io/github/license/othneildrew/Best-README-Template.svg?style=for-the-badge
-[license-url]: https://github.com/othneildrew/Best-README-Template/blob/master/LICENSE.txt
-[linkedin-shield]: https://img.shields.io/badge/-LinkedIn-black.svg?style=for-the-badge&logo=linkedin&colorB=555
-[linkedin-url]: https://linkedin.com/in/othneildrew
-[product-screenshot]: images/screenshot.png
+This phase is local development and testing. AWS deployment (MSK, Lambda, S3), IBM MQ, NMM, API Gateway, UI and authentication are out of scope. See the [build specification](docs/COPILOT_PROMPT.md) and [architecture plan](docs/SetOps%20Architecture%20Plan%20-%20Build%20plan.csv).

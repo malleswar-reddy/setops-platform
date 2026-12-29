@@ -1,0 +1,16 @@
+server.port: 8085
+spring:
+  application.name: stream-processor
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      acks: all
+    consumer:
+      group-id: stream-processor
+      auto-offset-reset: earliest
+      isolation-level: read_committed
+    streams:
+      application-id: payment-stream-processor
+      replication-factor: 1
+      properties:
+        processing.guarantee: exactly_once_v2

@@ -1,0 +1,66 @@
+[
+  {
+    "transactionId": "TXN1001",
+    "platform": "NORTH",
+    "amount": 100.00,
+    "settledAmount": 100.00,
+    "currency": "INR",
+    "cardToken": "tok_a1"
+  },
+  {
+    "transactionId": "TXN1002",
+    "platform": "SOUTH",
+    "amount": 250.50,
+    "settledAmount": 250.50,
+    "currency": "USD",
+    "cardToken": "tok_b2"
+  },
+  {
+    "transactionId": "TXN1003",
+    "platform": "MEMPHIS",
+    "amount": 75.00,
+    "settledAmount": 70.00,
+    "currency": "USD",
+    "cardToken": "tok_c3"
+  },
+  {
+    "transactionId": "TXN1001",
+    "platform": "NORTH",
+    "amount": 100.00,
+    "settledAmount": 100.00,
+    "currency": "INR",
+    "cardToken": "tok_a1"
+  },
+  {
+    "transactionId": "TXN1004",
+    "platform": "NORTH",
+    "amount": -10.00,
+    "settledAmount": -10.00,
+    "currency": "INR",
+    "cardToken": "tok_d4"
+  },
+  {
+    "transactionId": "TXN1005",
+    "platform": "EAST",
+    "amount": 20.00,
+    "settledAmount": 20.00,
+    "currency": "INR",
+    "cardToken": "tok_e5"
+  },
+  {
+    "transactionId": "TXN1006",
+    "platform": "SOUTH",
+    "amount": 30.00,
+    "settledAmount": 30.00,
+    "currency": "XXX",
+    "cardToken": "tok_f6"
+  },
+  {
+    "transactionId": "TXN1007",
+    "platform": "SOUTH",
+    "amount": 40.00,
+    "settledAmount": 40.00,
+    "currency": "INR",
+    "cardToken": "4111111111111111"
+  }
+]
